@@ -30,6 +30,7 @@ canvas{display:block;width:100%;height:100%}
 #L{background:#e33}#R{background:#16a34a}#SU,#SD{background:#0ea5e9}
 #H{background:#ff8c00}#E{background:#f59e0b;color:#1a1a40}#TU{background:#64748b}
 #A1{background:#0d9488}#A2{background:#8a2be2}#J{background:#db2777}
+#coins{pointer-events:none;align-self:center;background:rgba(26,26,64,.8);color:#ffd400;border:3px solid #ffd400;border-radius:16px;padding:4px 10px;font-weight:900;font-size:calc(var(--s)*.22);white-space:nowrap}#coins.bump{transform:scale(1.25)}
 #CO{background:#ec4899}#PK{background:#2563eb}
 #honk{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:calc(var(--s)*1.9);height:calc(var(--s)*1.05);background:#e11d48;font-size:calc(var(--s)*.3);z-index:12}
 #turn{display:none;position:fixed;inset:0;z-index:99998;background:#1a1a40;color:#ffd400;font-weight:900;font-size:34px;text-align:center;align-items:center;justify-content:center;flex-direction:column;padding:30px}
@@ -59,9 +60,10 @@ body.boss .pad{display:none!important}
 </head>
 <body class="overlay">
 <!-- CRUZ_ROBLOX_V1 -->
+<!-- CRUZ_ROBLOX_V2_COINS_MP -->
 <canvas id="c"></canvas>
 <div id="hud"></div>
-<div class="pad" id="tp"><div class="btn sm" id="CO">COLOR 🎨</div><div class="btn sm" id="PK">PICK 🔁</div></div>
+<div class="pad" id="tp"><div class="btn sm" id="CO">COLOR 🎨</div><div class="btn sm" id="PK">PICK 🔁</div><div id="coins">🪙 0</div></div>
 <div class="pad" id="lp">
   <div class="col"><div class="btn sm" id="SU">STEER ▲</div><div class="btn sm" id="SD">STEER ▼</div></div>
   <div class="btn" id="L">◀ BACK</div>
@@ -78,10 +80,15 @@ body.boss .pad{display:none!important}
   <div style="font-size:clamp(36px,9vw,66px)">🛻 👾 🚛 🏠</div>
   <div style="font-size:clamp(15px,3vw,22px);color:#1a1a40;max-width:680px">Drive to the Boss Lair, beat Grumpy Gus, win a trailer, haul it home, park by the shed and load your car!</div>
   <button class="bigbtn" id="play" type="button">PLAY ▶</button>
+  <button class="bigbtn" id="friends" type="button" style="background:#22c55e;color:#fff">PLAY WITH FRIENDS 👥</button>
 </div>
+<div class="ov dim hide" id="fr"><div class="pkt">Play with Friends! 👥</div><div style="font-size:clamp(14px,2.6vw,20px)">Your name:</div><div class="pkx" id="names"></div><div class="pkx"><div class="pkb" id="hostb" style="background:#2563eb">HOST 🏠</div><div class="pkb" id="joinb" style="background:#16a34a">JOIN 🔢</div><div class="pkb" id="frback" style="background:#64748b">◀ BACK</div></div></div>
+<div class="ov dim hide" id="hostov"><div class="pkt">Your room code:</div><div id="roomcode" style="font-size:clamp(50px,12vw,96px);color:#fff;letter-spacing:10px">....</div><div id="hoststat" style="font-size:clamp(14px,2.6vw,20px)">Tell your friend this code!</div><div class="pkx"><div class="pkb" id="hostgo" style="background:#16a34a">START ▶</div></div></div>
+<div class="ov dim hide" id="joinov"><div class="pkt">Type the room code:</div><div id="jcode" style="font-size:clamp(36px,8vw,64px);color:#fff;letter-spacing:10px;min-height:1.2em">&nbsp;</div><div class="pkx" id="numpad" style="max-width:min(96vw,640px)"></div><div id="jmsg" style="font-size:clamp(14px,2.6vw,20px)"></div></div>
 <div class="ov dim hide" id="pk"><div class="pkt" id="pkt"></div><div class="cards" id="pkc"></div><div class="pkx" id="pkx"></div></div>
 <div class="ov dim hide" id="pal"><div class="pkt" id="palt">Pick a color!</div><div class="sws" id="sws"></div><div class="pkx"><div class="pkb" id="palx">✖ CLOSE</div></div></div>
 <div class="ov dim hide" id="itm"><div class="pkt">Load the Mega Gooseneck! <span id="icount"></span></div><div class="chips" id="chips"></div><div class="cards" id="icards"></div><div class="pkx"><div class="pkb" id="idone" style="background:#16a34a">DONE ✅</div></div></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
 <script>
 (()=>{
 'use strict';
@@ -139,6 +146,17 @@ const cam={x:HOMEX,zoom:1};
 const K={l:0,r:0};
 let parts=[],pops=[],banner={t:'',life:0},hits=[],emos=[];
 const cur=()=>drv;
+const SAVEK='cruzRoblox.v1';let save={coins:0,owned:[]};try{const j=JSON.parse(localStorage.getItem(SAVEK)||'null');if(j&&typeof j.coins==='number')save={coins:Math.max(0,j.coins|0),owned:Array.isArray(j.owned)?j.owned:[]}}catch(e){}
+function persist(){try{localStorage.setItem(SAVEK,JSON.stringify(save))}catch(e){}}
+const lastAw={};let coinBump=0;
+function addCoins(n,why,x,z){if(why&&lastAw[why]&&T-lastAw[why]<12)return;if(why)lastAw[why]=T;save.coins+=n;persist();coinBump=0.4;const p=cur();popAt('+'+n+' 🪙',x!=null?x:(p?p.x:cruz.x),170,z!=null?z:(p?p.z:cruz.z),'#fde047');beep(1320,0.08,'square',0.05);setTimeout(()=>beep(1760,0.1,'square',0.05),80)}
+const HOUSES=[{id:'cabin',name:'Cabin',x:3300,price:15,col:'#a16207',roof:'#78350f'},{id:'big',name:'Big House',x:5350,price:30,col:'#60a5fa',roof:'#1e3a8a'},{id:'mansion',name:'Mansion',x:6080,price:50,col:'#f8fafc',roof:'#ca8a04'}];
+const owns=h=>save.owned.includes(h.id);
+let visitedLair=false,inHouse=null,inX=0,parkedOnce=false;
+function nearHouse(px){return HOUSES.find(h=>Math.abs(px-h.x)<230)}
+function buyHouse(h){if(owns(h))return enterHouse(h);if(save.coins<h.price){say('Need '+h.price+' 🪙! Earn more coins!',2.2);return}save.coins-=h.price;save.owned.push(h.id);persist();say('SOLD! The '+h.name+' is yours, '+myName+'! 🏡',3);confetti(200);pop();setTimeout(()=>beep(1046,0.3,'triangle',0.08),150)}
+function enterHouse(h){inHouse=h;inX=W*0.3;mode='inside';say('Welcome home! 🏡',1.8);K.l=K.r=0}
+function exitHouse(){mode='play';inHouse=null;say('Back outside!',1.2)}
 // ---------- chain helpers ----------
 const tailOf=e=>ents.find(t=>t.tower===e.id);
 function chainOf(e){const a=[];let t=tailOf(e);while(t&&a.length<6){a.push(t);t=tailOf(t)}return a}
@@ -200,20 +218,20 @@ function findCand(p,R){const end=chainOf(p).slice(-1)[0]||p;const n=chainOf(p).l
 function hook(p,c){const end=chainOf(p).slice(-1)[0]||p;c.tower=end.id;c.f=end.f;c.drop=1;c.noAuto=0;if(c.on){c.on=null}
  if(c.d.semi){c.seq={dir:1,t:0};say('CLUNK! Locked! 🔒',1.6);beep(140,0.25,'square',0.12)}else{say(c.kind==='semi'?'Tow bar on! 🔗':'POP! Hooked! 🔗',1.6);pop()}
  popAt('POP!',end.x+end.f*rearPt(end,c.kind)[0],90,end.z);confetti(30);
- if(p.d.cls==='car'&&c.d.small&&step===6){step=7;setTimeout(()=>{say('YOU DID IT! Free play! 🎉',3.5);confetti(160)},700)}}
+ if(p.d.cls==='car'&&c.d.small)addCoins(3,'carhook');if(p.d.cls==='car'&&c.d.small&&step===6){step=7;setTimeout(()=>addCoins(10,'finish'),900);setTimeout(()=>{say('YOU DID IT! Free play! 🎉',3.5);confetti(160)},700)}}
 function detach(t){t.tower=null;t.noAuto=2.5;t.v=0;t.legs=t.d.semi?1:t.legs;say('Unhooked! 🔓',1.5);pop();popAt('POP!',t.x+t.f*t.d.cpl[0],80,t.z);
- if((step===3||step===4)&&t.x<HOMEX+200&&t.x>GX1){step=5;setTimeout(()=>{say('Parked! 🎉',2.5);confetti(140)},200)}
- else if(Math.abs(t.x-1420)<500&&Math.abs(t.z-1)<0.6){say('Parked by the shed! 🎉',2);confetti(80)}}
+ if((step===3||step===4)&&t.x<HOMEX+200&&t.x>GX1){step=5;addCoins(5,'park',t.x,t.z);setTimeout(()=>{say('Parked! 🎉',2.5);confetti(140)},200)}
+ else if(Math.abs(t.x-1420)<500&&Math.abs(t.z-1)<0.6){say('Parked by the shed! 🎉',2);confetti(80);addCoins(5,'park',t.x,t.z)}}
 function unhook(t){if(t.seq)return;if(t.d.semi){t.seq={dir:-1,t:0};say('Legs down… 🦵',1.4);return}detach(t)}
 function hitchPress(){if(mode!=='play')return;const p=cur();if(!p){say('Hop IN a truck first! 🚪');return}if(p.on){say('Drive off the trailer first! ◀');return}
  const c=findCand(p,90);const ch=chainOf(p);if(c&&(c.noAuto<=0||!ch.length))return hook(p,c);if(ch.length)return unhook(ch[ch.length-1]);say('Back up to a trailer to hook it! ◀',2)}
-function outPress(){if(mode!=='play')return;const p=cur();
- if(p){dropPass(p);cruz.x=p.x;cruz.z=cruz.tz=clamp(p.z+0.5,0,2.4);cruz.f=p.f;drv=null;p.v=0;popAt('👟',cruz.x,60,cruz.z);
+function outPress(){if(mode!=='play')return;if(myRide){stopRide();return}const p=cur();
+ if(p){dropPass(p);if(p.d.cls==='veh'&&step===5&&p.x>1000&&p.x<2700&&!chainOf(p).length){p.park=620;p.tz=1}cruz.x=p.x;cruz.z=cruz.tz=clamp(p.z+0.5,0,2.4);cruz.f=p.f;drv=null;p.v=0;popAt('👟',cruz.x,60,cruz.z);
   if(step===5&&cruz.x<HOMEX+300){setTimeout(()=>carPicker(()=>loadPicker()),300)}return}
  let best=null,bd=200;for(const e of ents){if(!isVeh(e)||e.inShed||e.tower)continue;const d=Math.abs(e.x-cruz.x)+Math.abs(e.z-cruz.z)*60;if(d<bd){bd=d;best=e}}
  if(best){drv=best;popAt('Vroom!',best.x,140,best.z);pop()}else say('Walk to a truck or car! 🚶')}
 function jumpPress(){if(mode!=='play')return;const p=cur();if(p){if(p.on)return;if(p.jy===0){p.jv=520;p.jy=0.01;beep(500,0.1,'sine')}}else if(cruz.jy===0){cruz.jv=420;cruz.jy=0.01}}
-function turnPress(){const p=cur();if(!p||p.on)return;if(Math.abs(p.v)>80){say('Slow down to turn! 🐢');return}p.f=-p.f;p.flip=0.45;p.v=0;for(const c of chainOf(p))c.flip=0.45;beep(400,0.12,'sine')}
+function turnPress(){if(mode!=='play')return;const p=cur();if(!p||p.on)return;if(Math.abs(p.v)>80){say('Slow down to turn! 🐢');return}p.f=-p.f;p.flip=0.45;p.v=0;for(const c of chainOf(p))c.flip=0.45;beep(400,0.12,'sine')}
 function steer(d){if(mode!=='play')return;const p=cur();if(p){if(inGarage(p)){say('Stay in your bay! 🅿️',1);return}p.tz=clamp(Math.round(p.tz)+d,0,2)}else cruz.tz=clamp(cruz.tz+d*0.7,0,2.4)}
 function inGarage(p){const ex=extent(rootOf(p));return ex[0]<GX1+30}
 function seats(p){return p.d.seats?3:0}
@@ -221,19 +239,23 @@ function nearNpcs(p){return npcs.filter(n=>!n.riding&&Math.abs(n.x-p.x)<320)}
 function rideNpc(n,p){if(p.pass.length>=3){say('All seats full! 🚗');return}n.riding=p.id;p.pass.push(n.id);popAt('Yay! 🙌',p.x,160,p.z);pop()}
 function dropPass(p){p.pass.forEach((id,i)=>{const n=npcs.find(q=>q.id===id);n.riding=null;n.x=p.x+(i-1)*50;n.z=clamp(p.z+0.6,0,2.4)});p.pass=[]}
 function dropOne(n){const p=byId(n.riding);if(!p)return;p.pass=p.pass.filter(i=>i!==n.id);n.riding=null;n.x=p.x;n.z=clamp(p.z+0.6,0,2.4);popAt('Bye! 👋',n.x,120,n.z)}
-function talk(n){n.say=n.lines[n.li++%n.lines.length];n.sayT=2.6;popAt(n.id==='mom'?(n.li%2?'💖':'🍪'):n.id==='dad'?'👍':'👋',n.x,150,n.z);beep(880,0.08,'sine',0.06)}
+function talk(n){n.taps=(n.taps||0)+1;if(n.adult&&n.taps%3===0)setTimeout(()=>addCoins(1,null,n.x,n.z),400);n.say=n.lines[n.li++%n.lines.length];n.sayT=2.6;popAt(n.id==='mom'?(n.li%2?'💖':'🍪'):n.id==='dad'?'👍':'👋',n.x,150,n.z);beep(880,0.08,'sine',0.06)}
 function tapNpc(n){const p=cur();if(p&&!n.riding&&Math.abs(n.x-p.x)<320&&Math.abs(p.v)<60&&p.pass.length<3){talk(n);rideNpc(n,p);return}talk(n)}
 function act1(){const c=ctx1();if(c)c.f()}
-function act2(){const p=cur();if(!p)return;const near=nearNpcs(p);if(near.length&&p.pass.length<3){near.forEach(n=>{if(p.pass.length<3)rideNpc(n,p)});return}if(p.pass.length){dropPass(p);say('Everybody out! 👋')}}
-function ctx1(){if(mode!=='play')return null;const p=cur();const px=p?p.x:cruz.x;
+function act2(){const c=ctx2();if(c&&c.f)c.f()}
+function ctx1(){if(mode==='inside')return{l:'EXIT 🚪',f:exitHouse};if(mode!=='play'||myRide)return null;const p=cur();const px=p?p.x:cruz.x;
+ const hh=nearHouse(px);if(hh){if(owns(hh))return{l:'GO IN 🏠',f:()=>enterHouse(hh)};return save.coins>=hh.price?{l:'BUY 🏠 '+hh.price+'🪙',f:()=>buyHouse(hh),pulse:1}:{l:'NEED '+hh.price+'🪙',f:()=>buyHouse(hh)}}
  if(px>LAIR-330)return{l:'ENTER 🚪',f:enterLair,pulse:1};
  if(!mega.inShed&&Math.abs(px-(mega.x-mega.f*60))<480&&(!p||Math.abs(p.v)<40))return{l:'ITEMS 📦',f:openItems};
  if(p===car&&loadTarget&&!car.on&&Math.abs(car.x-loadTarget.x)<700)return{l:'LOAD 🚗',f:autoLoad,pulse:1};
  if(!p&&step>=5&&px<HOMEX)return{l:'PICK CAR 🚗',f:()=>carPicker(()=>loadPicker())};
  return null}
-function ctx2(){if(mode!=='play')return null;const p=cur();if(!p)return null;if(nearNpcs(p).length&&p.pass.length<3&&Math.abs(p.v)<60)return{l:'RIDE 👋'};if(p.pass.length)return{l:'BYE 👋'};return null}
+function ctx2(){if(mode!=='play')return null;const p=cur();
+ if(!p){if(myRide)return{l:'HOP OUT 👋',f:stopRide};const r=nearGhost();return r?{l:'RIDE 👋',f:()=>startRide(r)}:null}
+ if(nearNpcs(p).length&&p.pass.length<3&&Math.abs(p.v)<60)return{l:'RIDE 👋',f:()=>{nearNpcs(p).forEach(n=>{if(p.pass.length<3)rideNpc(n,p)})}};
+ if(p.pass.length)return{l:'BYE 👋',f:()=>{dropPass(p);say('Everybody out! 👋')}};return null}
 function autoLoad(){const t=loadTarget;if(!t)return;for(const c of ents)if(c.tower===car.id){}car.on=t.id;car.off=t.d.deck[0]-58;car.f=t.f;car.auto=true;car.strapped=false;drv=car;say('Loading… 🚗',1.2)}
-function strap(c){c.strapped=true;c.strapT=0;say('Strapped down! 🎉',2.4);confetti(120);pop();if(step===5){step=6}}
+function strap(c){c.strapped=true;c.strapT=0;say('Strapped down! 🎉',2.4);confetti(120);pop();addCoins(5,'load');if(step===5){step=6}}
 // garage & shed
 function tapDoor(i){const d=garage.doors[i];if(d.t===1){for(const e of ents){if(e.inShed)continue;const r=rootOf(e);const ex=extent(r);if(ex[0]<GX1-10&&Math.round(e.z)===i){say('Drive out first! 🚗');return}}d.t=0;say('Door '+(i+1)+' closing');}else{d.t=1;say('Door '+(i+1)+' rolling up! ⬆️ Back in!',2)}beep(300,0.2,'sawtooth',0.04)}
 function storeTrailer(t){t.inShed=true;t.roll=1;t.tower=null;for(const c of ents)if(c.tower===t.id)c.tower=null;shed.stored.push(t.id);if(loadTarget===t)loadTarget=null;say('Rolled into the shed! 🏚️',2);confetti(60);pop()}
@@ -253,14 +275,14 @@ const boss={hp:6,wob:0,line:'',done:0,bump:0,dist:0};
 const BL=["I'm GRUMPY GUS! Nobody honks at me!","Hey! That tickles! 😤","Stop it! My tires are giggling!","Ooh, my hubcaps are spinning!","I'm getting dizzy… 😵","Okay okay! You WIN! Take a prize trailer! 😵‍💫"];
 function bossHit(){if(mode!=='boss'||boss.hp<=0)return;boss.hp--;boss.wob=1;boss.bump=1;boss.dist+=40;boss.line=BL[6-boss.hp]||BL[5];beep(330,0.18,'square',0.1);setTimeout(()=>beep(262,0.2,'square',0.1),120);
  const p=cur();if(p)p.dist+=30;parts.push(...Array.from({length:12},()=>({x:W*0.62,y:H*0.5,vx:(Math.random()-.5)*400,vy:-Math.random()*300,c:'#fff',life:0.7,r:4})));
- if(boss.hp<=0){boss.done=2.4;confetti(160);say('You beat GRUMPY GUS! 🏆',2.4);if(step<1)step=1}}
+ if(boss.hp<=0){boss.done=2.4;confetti(160);say('You beat GRUMPY GUS! 🏆',2.4);if(step<1)step=1;addCoins(10,'boss',0,1)}}
 function exitLair(sel){mode='play';document.body.classList.remove('boss');$('honk').classList.add('hide');const p=cur();
  for(const c of chainOf(p).reverse()){c.tower=null;c.z=c.tz=0;c.x=Math.min(c.x,LAIR-200)}
  p.x=LAIR-320;p.f=-1;p.z=p.tz=1;p.v=0;p.px=p.x;
  let end=p;for(const k of sel){const t=mk(k,p.x,1,-1);const rp=rearPt(end,k);t.x=end.x+end.f*rp[0]-t.f*t.d.cpl[0];t.px=t.x;t.tower=end.id;t.drop=1;if(t.d.semi){t.legs=0;t.hoses=1}end=t}
  // keep world tidy: remove extra prize trailers left around the lair
  const extra=ents.filter(e=>e.d.cls==='trl'&&!e.tower&&!e.on&&e.x>HOMEX+600);if(extra.length>4){for(const e of extra.slice(0,extra.length-4)){ents.splice(ents.indexOf(e),1)}}
- pop();confetti(120);say('POP! Hooked! Now drive home ◀',3);if(step<3)step=3}
+ pop();confetti(120);say('POP! Hooked! Now drive home ◀',3);if(step<3)step=3;visitedLair=true}
 // ---------- input ----------
 function hold(id,k){const e=$(id);const on=v=>ev=>{ev.preventDefault();if(ovs.size&&v)return;K[k]=v;e.classList.toggle('on',!!v)};e.addEventListener('touchstart',on(1),{passive:false});e.addEventListener('touchend',on(0),{passive:false});e.addEventListener('touchcancel',on(0));e.addEventListener('mousedown',on(1));e.addEventListener('mouseup',on(0));e.addEventListener('mouseleave',on(0))}
 hold('L','l');hold('R','r');
@@ -281,7 +303,9 @@ function update(dt){T+=dt;
  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=900*dt;p.life-=dt}parts=parts.filter(p=>p.life>0&&p.y<H+20);
  for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<1.4);banner.life-=dt;
  for(const n of npcs)n.sayT-=dt;
- if(mode==='boss'){boss.wob=Math.max(0,boss.wob-dt*1.8);boss.bump=Math.max(0,boss.bump-dt*3);if(boss.done>0){boss.done-=dt;if(boss.done<=0){boss.done=-1;lairPicker()}}uiUpdate();return}
+ if(mode==='boss'){boss.wob=Math.max(0,boss.wob-dt*1.8);boss.bump=Math.max(0,boss.bump-dt*3);if(boss.done>0){boss.done-=dt;if(boss.done<=0){boss.done=-1;lairPicker()}}netTick(dt);updRemotes(dt);uiUpdate();return}
+ netTick(dt);updRemotes(dt);if(coinBump>0)coinBump-=dt;
+ if(mode==='inside'){const d=(K.r?1:0)-(K.l?1:0);inX=clamp(inX+d*260*dt,W*0.12,W*0.88);if(d){cruz.f=d;cruz.walk+=dt*10}uiUpdate();return}
  if(mode!=='play')return;
  if(ovs.size){K.l=K.r=0}
  const p=cur();let dir=(K.r?1:0)-(K.l?1:0);
@@ -302,6 +326,8 @@ function update(dt){T+=dt;
  for(const e of ents){e.drop=Math.max(0,e.drop-dt*2.2);if(e.noAuto>0)e.noAuto-=dt;if(e.flip>0)e.flip-=dt;if(e.roll>0)e.roll-=dt*1.2;for(const it of e.items)it.t+=dt;
   if(e.seq){const s=e.seq;s.t+=dt;if(s.dir>0){if(s.t>0.5)e.hoses=1;e.legs=clamp(1-(s.t-0.9),0,1);if(s.t>2){e.seq=null;say('Air lines on, legs up! Drive! ▶',2);confetti(80)}}
    else{e.legs=clamp(s.t,0,1);if(s.t>1.1)e.hoses=0;if(s.t>1.5){e.seq=null;e.legs=1;detach(e);say('Legs down, unhooked! Drive out!',2)}}}}
+ for(const e of ents){if(e.park!=null&&e!==drv){const d=e.park-e.x;e.x+=Math.sign(d)*Math.min(Math.abs(d),320*dt);e.z+=clamp(e.tz-e.z,-2*dt,2*dt);if(Math.abs(d)<1)e.park=null}}
+ if(visitedLair&&p&&rootOf(p).x<HOMEX&&chainOf(rootOf(p)).length){visitedLair=false;addCoins(5,'delivery');say('Delivery home! 🚚',2)}
  // place roots and chains
  for(const e of ents){if(e.tower||e.on||e.inShed)continue;if(isVeh(e))placeVeh(e,dt);else{const g=th(e.x+e.f*e.ax);placeTrl(e,g+e.d.cpl[1])}chainUpd(e,dt)}
  // walls for player
@@ -312,7 +338,7 @@ function update(dt){T+=dt;
   if(shift){if(r.on){}else{r.x+=shift;r.v=0;if(r===p)p.v=0;chainUpd(r,0)}if(!p.bumpT||T-p.bumpT>1){p.bumpT=T;beep(120,0.1,'sine',0.05)}}
   ex=extent(r);
   // garage parked?
-  if(ex[0]>GX0-5&&ex[1]<GX1+34&&Math.abs(p.v)<30){if(!p.garP){p.garP=true;say('Parked in the garage! 🎉',2.4);confetti(130);pop()}}else if(ex[1]>GX1+90)p.garP=false;
+  if(ex[0]>GX0-5&&ex[1]<GX1+34&&Math.abs(p.v)<30){if(!p.garP){p.garP=true;say('Parked in the garage! 🎉',2.4);confetti(130);pop();addCoins(5,'garage')}}else if(ex[1]>GX1+90)p.garP=false;
   // auto hook while reversing
   if(p.v*p.f<-15&&!p.on){const c=findCand(p,26);if(c&&c.noAuto<=0)hook(p,c)}
   // shed auto-store when backing rear trailer up to an open shed
@@ -329,6 +355,7 @@ function update(dt){T+=dt;
  // step logic
  if(step===3&&p&&p.x<HOMEX+100)step=4;
  // camera
+ if(myRide){const r=remotes[myRide];if(r&&r.veh){cruz.x=r.veh.x;cruz.z=r.veh.z}else myRide=null}
  const fx=p?p.x+p.f*90:cruz.x;cam.x=lerp(cam.x,fx,Math.min(1,dt*3));
  let big=false;if(p){const ch=chainOf(rootOf(p));big=p.kind==='semi'||ch.some(c=>c.kind==='mega'||c.kind==='semitr')||ch.length>=2;if(p.on){const t=byId(p.on);big=big||t.kind==='mega'||t.kind==='semitr'}}
  if(p&&inGarage(p))big=true;
@@ -339,7 +366,7 @@ function update(dt){T+=dt;
 let lastUI={};
 function setBtn(id,c){const e=$(id);const key=c?c.l+(c.pulse||''):'';if(lastUI[id]===key)return;lastUI[id]=key;if(!c){e.classList.add('hide');return}e.classList.remove('hide');e.textContent=c.l;e.classList.toggle('pulse',!!c.pulse)}
 function setTxt(id,t){if(lastUI[id+'t']===t)return;lastUI[id+'t']=t;$(id).textContent=t}
-function hudText(){const p=cur();if(mode==='boss')return boss.hp>0?'Tap HONK or tap Gus! 📯':'You won! 🏆';
+function hudText(){const p=cur();if(mode==='inside')return 'Your '+inHouse.name+'! 🏡';if(myRide&&remotes[myRide])return 'Riding with '+remotes[myRide].name+'! 🛻';if(mode==='boss')return boss.hp>0?'Tap HONK or tap Gus! 📯':'You won! 🏆';
  const x=p?p.x:cruz.x;
  if(step<=1)return x>LAIR-330?'Tap ENTER 🚪 to go in the Boss Lair!':'Drive to the Boss Lair! ▶';
  if(step===3)return 'Drive home! ◀';
@@ -347,7 +374,7 @@ function hudText(){const p=cur();if(mode==='boss')return boss.hp>0?'Tap HONK or 
  if(step===5){if(p===car&&loadTarget)return 'Drive up the ramps onto the '+loadTarget.d.name+'! (or LOAD)';return p?'Hop OUT 👟 to pick a car!':'Tap PICK CAR 🚗';}
  if(step===6)return p===car?'Back off ◀ and HITCH the Jet-Ski Cart 🔗':'Hop IN the car and hook the Jet-Ski Cart!';
  return 'Free play! 🎉'}
-function uiUpdate(){setBtn('A1',ctx1());setBtn('A2',ctx2());setTxt('hud',hudText());const p=cur();setTxt('E',p?'OUT 👟':'IN 🚪');
+function uiUpdate(){setTxt('coins','🪙 '+save.coins+(net.ok?'  👥'+(Object.keys(remotes).length+1):''));$('coins').classList.toggle('bump',coinBump>0);setBtn('A1',ctx1());setBtn('A2',ctx2());setTxt('hud',hudText());const p=cur();setTxt('E',p?'OUT 👟':'IN 🚪');
  const f=p?p.f:1;setTxt('L',f>0?'◀ BACK':'◀ GO');setTxt('R',f>0?'GO ▶':'BACK ▶');
  $('H').classList.toggle('pulse',!!(p&&findCand(p,90)));}
 // ---------- drawing ----------
@@ -358,7 +385,8 @@ function wheel(x,y,r,e,hub){const ang=e.dist/r;ctx.save();ctx.translate(x,y);ctx
  ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(r*.4,0,r*.13,0,7);ctx.fill();ctx.restore();ctx.fillStyle=hub||'#ffd400';ctx.beginPath();ctx.arc(0,0,r*.2,0,7);ctx.fill();ctx.restore()}
 function ball(x,y,r,on){ctx.fillStyle=on?'#16a34a':'#d4d4d8';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.stroke()}
 function head(x,y,r,hair,long){ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle=hair;ctx.beginPath();ctx.arc(x,y-r*.25,r*1.03,Math.PI*1.05,Math.PI*1.95);ctx.fill();ctx.beginPath();ctx.ellipse(x+r*.1,y-r*.72,r*.9,r*.4,0,0,7);ctx.fill();if(long){ctx.fillRect(x-r*1.05,y-r*.4,r*.5,r*1.5)}ctx.fillStyle='#2a7de1';ctx.beginPath();ctx.arc(x+r*.38,y,r*.16,0,7);ctx.fill();ctx.strokeStyle='#c2410c';ctx.lineWidth=Math.max(1,r*.1);ctx.beginPath();ctx.arc(x+r*.3,y+r*.3,r*.25,.2,Math.PI-.2);ctx.stroke()}
-function drawSeats(e){const s=e.d.seats;if(!s)return;if(drv===e)head(s[0][0],s[0][1],11,'#ffd400');e.pass.forEach((id,i)=>{const n=npcs.find(q=>q.id===id);const q=s[i+1];head(q[0],q[1],n.adult?11:10,n.hair,n.long);addHit(q[0]-14,q[1]-16,q[0]+14,q[1]+14,9,()=>dropOne(n))})}
+function drawSeats(e){const s=e.d.seats;if(!s)return;if(drv===e||e.ghost)head(s[0][0],s[0][1],11,e.ghost?e.ghost.hair:'#ffd400');let i=0;(e.pass||[]).forEach(id=>{const n=npcs.find(q=>q.id===id);const q=s[++i];if(!q)return;head(q[0],q[1],n.adult?11:10,n.hair,n.long);addHit(q[0]-14,q[1]-16,q[0]+14,q[1]+14,9,()=>dropOne(n))});
+ for(const r of ridersOf(e)){const q=s[++i];if(!q)break;head(q[0],q[1],10,r.hair||'#ffd400')}}
 function coupler(x,h,e,hooked){const y=-h-e.drop*16;ctx.fillStyle='#374151';rr(x-10,y-12,20,12,4);ctx.fill();ctx.fillStyle=hooked?'#16a34a':'#ef4444';ctx.beginPath();ctx.arc(x,y,6,Math.PI,0);ctx.fill();if(!hooked){ctx.fillStyle='#555';ctx.fillRect(x-3,y,6,h-2)}}
 function ramps(x0,h){ctx.strokeStyle='#6b7280';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x0,-h+4);ctx.lineTo(x0-56,-2);ctx.stroke();ctx.strokeStyle='#ffd400';ctx.lineWidth=2;ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(x0,-h+3);ctx.lineTo(x0-56,-3);ctx.stroke();ctx.setLineDash([])}
 function drawKind(e,prev){const d=e.d,c=e.color,k=e.kind;ctx.lineJoin='round';const OL='#1a1a40';
@@ -430,7 +458,7 @@ function emoTxt(t,x,y,s){ctx.save();ctx.font=s+'px sans-serif';ctx.textAlign='ce
 function drawEnt(e){ctx.save();let sc=S,z=e.z;if(e.roll>0||e.inShed){if(!(e.roll>0))return ctx.restore();const r=1-e.roll;sc*=1-0.5*r;z=lerp(e.z,-1.4,r)}
  const px=e.x+e.f*e.ax;ctx.translate(SX(px),SY(e.ya+e.jy,z));let fx=e.f;if(e.flip>0)fx*=Math.abs(Math.cos((0.45-e.flip)/0.45*Math.PI));fx=fx||0.01;ctx.scale(sc*fx,sc);ctx.rotate(-e.a);ctx.translate(-e.ax,0);
  const top=e.kind==='semi'?-250:e.kind==='semitr'?-214:e.kind==='mega'?-140:e.d.cls==='car'?-90:e.d.cls==='veh'?-130:-110;
- if(e.d.cls==='trl'){const pri=6;addHit(e.d.lb+30,top,e.d.rb-(e.d.gn?40:30),0,pri,()=>tapEnt(e))}else addHit(e.d.lb,top-(e.d.lift||0),e.d.rb,0,5,()=>tapEnt(e));
+ if(e.d.cls==='trl'){const pri=e.ghost?4:6;addHit(e.d.lb+30,top,e.d.rb-(e.d.gn?40:30),0,pri,()=>e.ghost?tapGhost(e.ghost):tapEnt(e))}else addHit(e.d.lb,top-(e.d.lift||0),e.d.rb,0,5,()=>e.ghost?tapGhost(e.ghost):tapEnt(e));
  drawKind(e,false);ctx.restore();
  if(loadTarget===e&&(step===5)&&!car.on){arrow(e.x+e.f*(e.d.deck[0]+40),130,e.z)}}
 function person(x,y,k,n,wave,walk){ctx.save();ctx.translate(x,y);ctx.scale(k,k);const sw=Math.sin(walk||0)*8;const ad=n.adult?1.3:1;ctx.scale(ad,ad);ctx.strokeStyle='#1e3a8a';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-4,-30);ctx.lineTo(-4-sw,0);ctx.moveTo(4,-30);ctx.lineTo(4+sw,0);ctx.stroke();
@@ -472,7 +500,7 @@ function drawWorld(){
  ctx.fillStyle='#6cc04a';ctx.fillRect(0,r1,W,H-r1);
  ctx.strokeStyle='#fde047';ctx.lineWidth=3;ctx.setLineDash([30,30]);for(const z of [0.5,1.5]){ctx.beginPath();ctx.moveTo(0,SY(0,z));ctx.lineTo(W,SY(0,z));ctx.stroke()}ctx.setLineDash([]);
  hits=[];emos=[];
- drawGarageBack();drawHouse(0);drawShed();drawLair();
+ drawGarageBack();drawHouse(0);drawShed();drawLair();for(const h of HOUSES)if(Math.abs(h.x-cam.x)<W/S+400)drawSale(h);
  // parking box
  if(step===3||step===4){const a=0.35+0.3*Math.sin(T*5);ctx.fillStyle='rgba(255,212,0,'+a+')';ctx.fillRect(SX(1150),SY(0,1)-14*S,SX(1700)-SX(1150),28*S);ctx.fillStyle='#1a1a40';ctx.font='900 '+Math.round(20*S)+'px sans-serif';ctx.textAlign='center';ctx.fillText('PARK HERE 🅿️',SX(1425),SY(0,1)+8*S)}
  // terrain bumps + ramps per lane
@@ -482,7 +510,7 @@ function drawWorld(){
  const L=[];for(const e of ents){if(e.inShed&&!(e.roll>0))continue;L.push({z:e.z+(e.on?0.02:0)+(e.d.cls==='trl'?-0.001:0),f:()=>drawEnt(e)})}
  for(const n of npcs){if(n.riding)continue;L.push({z:n.z,f:()=>{const near=Math.abs(n.x-(cur()?cur().x:cruz.x))<320;const x=SX(n.x),y=SY(0,n.z);person(x,y,S,n,near,0);nameTag(n.name,x,y-(n.adult?135:108)*S,n.id==='max'?'#86efac':'#fbcfe8');if(n.sayT>0)bubble(n.say,x,y-(n.adult?150:124)*S);
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);hits.push({x0:x-24*S,y0:y-(n.adult?130:100)*S,x1:x+24*S,y1:y,pri:8,fn:()=>tapNpc(n),area:1});ctx.restore()}})}
- if(!drv)L.push({z:cruz.z,f:()=>{const x=SX(cruz.x),y=SY(cruz.jy,cruz.z);ctx.save();ctx.translate(x,y);ctx.scale(cruz.f,1);person(0,0,S,{hair:'#ffd400',shirt:'#ef4444'},0,cruz.walk);ctx.restore();nameTag('Cruz',x,y-108*S,'#fde047')}});
+ drawRemotes(L);if(!drv&&!myRide)L.push({z:cruz.z,f:()=>{const x=SX(cruz.x),y=SY(cruz.jy,cruz.z);ctx.save();ctx.translate(x,y);ctx.scale(cruz.f,1);person(0,0,S,{hair:'#ffd400',shirt:'#ef4444'},0,cruz.walk);ctx.restore();nameTag(myName,x,y-108*S,'#fde047')}});
  L.sort((a,b)=>a.z-b.z);for(const o of L)o.f();
  drawGarageDoors();
  // emoji/text overlays
@@ -512,9 +540,80 @@ function drawBoss(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'
 function drawFX(){for(const p of parts){ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,6+p.r,6+p.r)}
  if(banner.life>0){const a=Math.min(1,banner.life*2);ctx.globalAlpha=a;const fs=Math.round(clamp(W*0.045,22,40));ctx.font='900 '+fs+'px sans-serif';ctx.textAlign='center';ctx.lineWidth=6;ctx.strokeStyle='#1a1a40';const y=H*0.3+(mode==='boss'?H*0.12:0);ctx.strokeText(banner.t,W/2,y);ctx.fillStyle='#ffd400';ctx.fillText(banner.t,W/2,y);ctx.globalAlpha=1}}
 let last=performance.now();
-function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;try{update(dt);ctx.setTransform(DPR,0,0,DPR,0,0);if(mode==='boss')drawBoss();else drawWorld();drawFX()}catch(err){console.error(err)}requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;try{update(dt);ctx.setTransform(DPR,0,0,DPR,0,0);if(mode==='boss')drawBoss();else if(mode==='inside')drawInside();else drawWorld();drawFX()}catch(err){console.error(err)}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.__g={ents,trucks,car,mega,wagon,tear,semiHome,flatHome,npcs,garage,shed,K,cruz,boss,get drv(){return drv},set drv(v){drv=v},get step(){return step},get mode(){return mode},get loadTarget(){return loadTarget},hitchPress,outPress,jumpPress,turnPress,steer,act1,act2,bossHit,enterLair,exitLair,lairPicker,setLoadTarget,autoLoad,tapDoor,tapShed,tapEnt,tapNpc,openPal,openItems,chainOf,findCand,canvasTap,hits:()=>hits,SX,SY,startGame,vehPicker,carPicker,loadPicker,pickMenu,storeTrailer,hook,unhook,inGarage,extent,rootOf};
+function drawSale(h){const z=-0.8,g=SY(0,z),s=S,X=SX(h.x);const w=h.id==='mansion'?420:h.id==='big'?320:220,ht=h.id==='mansion'?220:h.id==='big'?180:120;const x0=X-w/2*s;
+ ctx.fillStyle=h.col;ctx.fillRect(x0,g-ht*s,w*s,ht*s);ctx.strokeStyle='#1a1a40';ctx.lineWidth=3;ctx.strokeRect(x0,g-ht*s,w*s,ht*s);
+ ctx.fillStyle=h.roof;ctx.beginPath();ctx.moveTo(x0-18*s,g-ht*s);ctx.lineTo(X,g-(ht+90)*s);ctx.lineTo(x0+(w+18)*s,g-ht*s);ctx.closePath();ctx.fill();ctx.stroke();
+ if(h.id==='cabin'){ctx.strokeStyle='#78350f';ctx.lineWidth=2;for(let y=14;y<ht;y+=16){ctx.beginPath();ctx.moveTo(x0,g-y*s);ctx.lineTo(x0+w*s,g-y*s);ctx.stroke()}}
+ if(h.id==='mansion'){ctx.fillStyle='#e5e7eb';for(let i=0;i<5;i++)ctx.fillRect(x0+(30+i*85)*s,g-(ht-10)*s,16*s,(ht-10)*s)}
+ ctx.fillStyle='#7dd3fc';for(let i=0;i<(w>300?4:2);i++)ctx.fillRect(x0+(24+i*(w-60)/((w>300?4:2)-1||1))*s-0,g-(ht-30)*s,40*s,36*s);
+ ctx.fillStyle='#92400e';ctx.fillRect(X-22*s,g-80*s,44*s,80*s);
+ const own=owns(h);const sx=X+w/2*s+30*s;ctx.fillStyle='#78350f';ctx.fillRect(sx,g-90*s,8*s,90*s);ctx.fillStyle=own?'#16a34a':'#ef4444';rr(sx-50*s,g-120*s,108*s,44*s,8*s);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
+ ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='900 '+Math.round(16*s)+'px sans-serif';ctx.fillText(own?'SOLD!':'FOR SALE',sx+4*s,g-102*s);ctx.fillText(own?'⭐':h.price+' 🪙',sx+4*s,g-83*s);
+ ctx.font='900 '+Math.round(20*s)+'px sans-serif';ctx.fillStyle=own?'#fde047':'#fff';ctx.lineWidth=4;ctx.strokeStyle='#1a1a40';const t=own?myName+"'s "+h.name:h.name;ctx.strokeText(t,X,g-(ht+100)*s);ctx.fillText(t,X,g-(ht+100)*s);
+ ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);hits.push({x0:x0,y0:g-(ht+90)*s,x1:x0+w*s,y1:g,pri:2,fn:()=>{const p=cur();const px=p?p.x:cruz.x;if(Math.abs(px-h.x)<400)buyHouse(h);else say('Drive closer to the '+h.name+'!')},area:1e7});ctx.restore()}
+function drawInside(){const h=inHouse;hits=[];emos=[];ctx.fillStyle=h.id==='mansion'?'#fef3c7':h.id==='big'?'#dbeafe':'#fde68a';ctx.fillRect(0,0,W,H);const fy=H*0.8;ctx.fillStyle=h.id==='cabin'?'#92400e':'#a8a29e';ctx.fillRect(0,fy,W,H-fy);
+ const k=H/430;ctx.fillStyle='#7dd3fc';rr(W*0.42,H*0.14,W*0.16,H*0.22,10);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=6;ctx.stroke();
+ ctx.fillStyle='#3b82f6';rr(W*0.08,fy-60*k,170*k,60*k,10);ctx.fill();ctx.fillStyle='#fff';rr(W*0.08,fy-80*k,60*k,26*k,10);ctx.fill();ctx.fillStyle='#ef4444';rr(W*0.08,fy-86*k,170*k,12*k,6);ctx.fill();
+ ctx.fillStyle='#16a34a';rr(W*0.66,fy-56*k,160*k,56*k,14);ctx.fill();rr(W*0.66,fy-86*k,160*k,34*k,14);ctx.fill();
+ ctx.fillStyle='#111';rr(W*0.44,fy-120*k,120*k,80*k,8);ctx.fill();ctx.fillStyle='#38bdf8';rr(W*0.45,fy-114*k,104*k,64*k,6);ctx.fill();ctx.font=Math.round(34*k)+'px sans-serif';ctx.textAlign='center';ctx.fillText('🛻',W*0.45+52*k,fy-70*k);
+ ctx.fillText('🧸',W*0.33,fy-14*k);ctx.fillText('🎮',W*0.9,fy-100*k);if(h.id==='mansion'){ctx.fillText('🏊',W*0.2,H*0.3);ctx.fillText('🎢',W*0.8,H*0.3)}
+ ctx.save();ctx.translate(inX,fy);ctx.scale(cruz.f,1);person(0,0,k*1.3,{hair:'#ffd400',shirt:'#ef4444'},0,cruz.walk);ctx.restore();nameTag(myName,inX,fy-140*k,'#fde047');
+ ctx.fillStyle='#1a1a40';ctx.font='900 '+Math.round(28*k)+'px sans-serif';ctx.fillText(myName+"'s "+h.name,W/2,H*0.48)}
+// ---------- multiplayer (PeerJS room codes) ----------
+const PEER_PREFIX='cruzroblox2026-';
+const net={role:'solo',code:'',peer:null,conns:[],id:'p'+Math.random().toString(36).slice(2,8),ok:false,acc:0,lastErr:''};
+let myName='Cruz';const remotes={};let myRide=null;
+const NAMES=['Cruz','Max','Zoe','Sam','Mia','Leo'],HAIR={Cruz:'#ffd400',Max:'#8b5a2b',Zoe:'#111827',Sam:'#b45309',Mia:'#f59e0b',Leo:'#7c2d12'};
+function peerOK(){return typeof Peer==='function'}
+function bindConn(conn){conn.on('data',m=>onNet(m,conn));conn.on('close',()=>onLeave(conn));conn.on('error',()=>onLeave(conn))}
+function onNet(m,conn){if(!m||!m.t)return;if(m.id)conn._pid=m.id;if(net.role==='host'){for(const c of net.conns)if(c!==conn&&c.open)try{c.send(m)}catch(e){}}
+ if(m.t==='s'&&m.id!==net.id)applyState(m);if(m.t==='bye'){delete remotes[m.id];if(myRide===m.id)myRide=null}}
+function onLeave(conn){net.conns=net.conns.filter(c=>c!==conn);const id=conn._pid;if(id){delete remotes[id];if(myRide===id)myRide=null;if(net.role==='host')for(const c of net.conns)try{c.send({t:'bye',id})}catch(e){}}if(net.role==='guest'&&!net.conns.length){net.ok=false;say('Friend left. Playing solo!',2.5)}}
+function hostStart(){let code='';for(let i=0;i<4;i++)code+=Math.floor(Math.random()*10);net.code=code;$('roomcode').textContent=code;
+ if(!peerOK()){$('hoststat').textContent="Friends isn't available right now. Tap START to play solo!";return}
+ net.role='host';try{const peer=new Peer(PEER_PREFIX+code);net.peer=peer;peer.on('open',()=>{net.ok=true;$('hoststat').textContent='Waiting for friends… tell them '+code});
+  peer.on('error',er=>{net.lastErr=(er&&(er.type||er.message))||String(er);if(!net.ok){net.role='solo';$('hoststat').textContent="Couldn't start friends. Tap START to play solo!"}});
+  peer.on('connection',conn=>{conn.on('open',()=>{if(net.conns.length>=3){try{conn.close()}catch(e){}return}net.conns.push(conn);bindConn(conn);$('hoststat').textContent=net.conns.length+' friend'+(net.conns.length>1?'s':'')+' joined! 🎉 Tap START';beep(880,0.15,'sine')})})}catch(e){net.role='solo'}}
+function guestJoin(code){net.code=code;if(!peerOK())return Promise.resolve('fail');net.role='guest';
+ return new Promise(res=>{let done=false;const fail=w=>{if(done)return;done=true;net.lastErr=w||'fail';net.role='solo';res('fail')};
+  try{const peer=new Peer();net.peer=peer;const t=setTimeout(()=>fail('timeout'),15000);peer.on('error',er=>{clearTimeout(t);fail((er&&(er.type||er.message))||String(er))});
+   peer.on('open',()=>{const conn=peer.connect(PEER_PREFIX+code,{reliable:true});conn.on('open',()=>{clearTimeout(t);if(done)return;done=true;net.ok=true;net.conns=[conn];bindConn(conn);res('ok')});conn.on('error',er=>{clearTimeout(t);fail(String(er))})})}catch(e){fail(String(e))}})}
+function netTick(dt){if(!net.ok||!net.conns.length)return;net.acc+=dt;if(net.acc<0.1)return;net.acc=0;const p=cur();
+ const m={t:'s',id:net.id,n:myName,hr:HAIR[myName]||'#ffd400',m:p?1:0,fx:Math.round(cruz.x),fz:+cruz.z.toFixed(2),ride:myRide||'',in:mode==='inside'?1:0};
+ if(p){m.k=p.kind;m.c=p.color;m.x=Math.round(p.x);m.z=+p.z.toFixed(2);m.f=p.f;m.h=Math.round(p.ya+p.jy);m.ch=chainOf(p).map(t=>[t.kind,t.color,+t.legs.toFixed(2),t.hoses,t.items.map(i=>i.e)])}
+ for(const c of net.conns)if(c.open)try{c.send(m)}catch(e){}}
+function applyState(m){let r=remotes[m.id];if(!r)r=remotes[m.id]={id:m.id,veh:null,chain:[],fx:m.fx,fz:m.fz,walk:0,ffx:m.fx};
+ r.name=String(m.n||'Friend').slice(0,10);r.hair=m.hr||'#8b5a2b';r.ride=m.ride||'';r.tfx=m.fx;r.tfz=m.fz;r.drive=!!m.m;r.inside=!!m.in;r.seen=T;
+ if(m.m){if(!r.veh||r.veh.kind!==m.k){r.veh=mk(m.k,m.x,m.z,m.f,m.c,false);r.veh.ghost=r;r.veh.pass=[]}const v=r.veh;v.color=m.c;r.tx=m.x;r.tz=m.z;v.f=m.f;r.th=m.h;
+  const ks=(m.ch||[]).map(a=>a[0]).join();if(r.chain.map(t=>t.kind).join()!==ks){r.chain=(m.ch||[]).map(a=>{const t=mk(a[0],m.x,m.z,m.f,a[1],false);t.ghost=r;t.tower=1;return t})}
+  (m.ch||[]).forEach((a,i)=>{const t=r.chain[i];t.color=a[1];t.legs=a[2];t.hoses=a[3];if(t.items.length!==a[4].length)t.items=a[4].map(e=>({e,t:1}))})}
+ else{r.veh=null;r.chain=[]}}
+function updRemotes(dt){for(const id in remotes){const r=remotes[id];if(T-r.seen>8){delete remotes[id];continue}
+ r.fx=lerp(r.fx,r.tfx,Math.min(1,dt*10));r.fz=lerp(r.fz,r.tfz,Math.min(1,dt*10));if(Math.abs(r.fx-r.ffx)>0.5)r.walk+=dt*10;r.ff=r.fx>r.ffx?1:r.fx<r.ffx?-1:(r.ff||1);r.ffx=r.fx;
+ const v=r.veh;if(!v)continue;const ox=v.x;if(Math.abs(r.tx-v.x)>700)v.x=r.tx;else v.x=lerp(v.x,r.tx,Math.min(1,dt*10));v.z=lerp(v.z,r.tz,Math.min(1,dt*8));
+ v.v=0;placeVeh(v,dt);v.jy=Math.max(0,lerp(v.jy,(r.th||0)-v.ya,Math.min(1,dt*10)));v.dist+=(v.x-ox)*v.f;
+ let prev=v;for(const t of r.chain){const o=t.x;follow(t,prev,dt);t.dist+=(t.x-o)*t.f;prev=t}}}
+function ridersOf(e){const out=[];if(e===drv&&!e.ghost){for(const id in remotes)if(remotes[id].ride===net.id)out.push(remotes[id])}else if(e.ghost){const g=e.ghost;for(const id in remotes)if(remotes[id].ride===g.id)out.push(remotes[id]);if(myRide===g.id)out.push({hair:HAIR[myName]||'#ffd400'})}return out}
+function nearGhost(){for(const id in remotes){const r=remotes[id];if(r.veh&&!r.inside&&Math.abs(r.veh.x-cruz.x)<320&&Math.abs(r.veh.z-cruz.z)<1.6&&ridersOf(r.veh).length<3)return r}return null}
+function startRide(r){if(drv||!r.veh)return;myRide=r.id;say('Hop in! Riding with '+r.name+' 🛻',2);pop()}
+function stopRide(){const r=remotes[myRide];myRide=null;if(r&&r.veh){cruz.x=r.veh.x;cruz.z=cruz.tz=clamp(r.veh.z+0.5,0,2.4)}say('Hopped out! 👋',1.5)}
+function tapGhost(r){if(!drv&&r.veh&&Math.abs(r.veh.x-cruz.x)<360){if(myRide===r.id)stopRide();else startRide(r);return}if(r.veh)popAt('Hi '+r.name+'! 👋',r.veh.x,170,r.veh.z)}
+function drawRemotes(L){for(const id in remotes){const r=remotes[id];if(r.inside)continue;if(r.veh){const v=r.veh;for(const t of r.chain)L.push({z:t.z-0.001,f:()=>drawEnt(t)});L.push({z:v.z,f:()=>{drawEnt(v);const top=v.kind==='semi'?260:v.d.cls==='car'?110:150;nameTag(r.name,SX(v.x),SY(v.ya+v.jy+top,v.z),'#86efac')}})}
+ else if(!r.ride)L.push({z:r.fz,f:()=>{const x=SX(r.fx),y=SY(0,r.fz);ctx.save();ctx.translate(x,y);ctx.scale(r.ff||1,1);person(0,0,S,{hair:r.hair,shirt:'#8b5cf6'},0,r.walk);ctx.restore();nameTag(r.name,x,y-108*S,'#86efac')}})}}
+// friends UI
+(function(){const nb=$('names');NAMES.forEach(n=>{const e=document.createElement('div');e.className='pkb'+(n===myName?' sel':'');e.id='nm-'+n;e.textContent=n;tapEl(e,()=>{myName=n;[...nb.children].forEach(c=>c.classList.toggle('sel',c===e))});nb.appendChild(e)});
+ const np=$('numpad');let typed='';const show=()=>$('jcode').innerHTML=typed?typed.split('').join(' '):'&nbsp;';
+ ['1','2','3','4','5','6','7','8','9','⌫','0','GO ✅'].forEach(k=>{const e=document.createElement('div');e.className='pkb';e.id='np-'+(k==='⌫'?'del':k==='GO ✅'?'go':k);e.textContent=k;e.style.minWidth='clamp(60px,14vw,110px)';if(k==='GO ✅')e.style.background='#16a34a';if(k==='⌫')e.style.background='#64748b';
+  tapEl(e,async()=>{if(k==='⌫'){typed=typed.slice(0,-1);show();return}if(k!=='GO ✅'){if(typed.length<4)typed+=k;show();return}
+   if(typed.length<4){$('jmsg').textContent='Type 4 numbers!';return}$('jmsg').textContent='Joining '+typed+'… ⏳';const r=await guestJoin(typed);
+   if(r==='ok'){$('jmsg').textContent='Joined! 🎉';closeOv('joinov');vehPicker(k=>startGame(k))}else{$('jmsg').textContent="Can't find that room. Playing solo!";setTimeout(()=>{closeOv('joinov');vehPicker(k=>startGame(k))},1400)}});np.appendChild(e)});
+ tapEl($('friends'),()=>{closeOv('title');openOv('fr')});tapEl($('frback'),()=>{closeOv('fr');openOv('title')});
+ tapEl($('hostb'),()=>{closeOv('fr');openOv('hostov');hostStart()});tapEl($('joinb'),()=>{typed='';show();$('jmsg').textContent='';closeOv('fr');openOv('joinov')});
+ tapEl($('hostgo'),()=>{closeOv('hostov');vehPicker(k=>startGame(k))});
+ const q=new URLSearchParams(location.search).get('room');if(q&&/^\d{4}$/.test(q)){typed=q;show()}})();
+window.__g={onNet,fakeLink(role){const c={open:true,send:m=>{(window.__out=window.__out||[]).push(JSON.parse(JSON.stringify(m)))},on(){},_pid:null};net.role=role;net.ok=true;net.conns=[c];window.__fc=c;return true},netIn(ms){for(const m of ms)onNet(m,window.__fc)},save,HOUSES,buyHouse,enterHouse,exitHouse,addCoins,net,remotes,get myRide(){return myRide},startRide,stopRide,nearGhost,get myName(){return myName},ents,trucks,car,mega,wagon,tear,semiHome,flatHome,npcs,garage,shed,K,cruz,boss,get drv(){return drv},set drv(v){drv=v},get step(){return step},get mode(){return mode},get loadTarget(){return loadTarget},hitchPress,outPress,jumpPress,turnPress,steer,act1,act2,bossHit,enterLair,exitLair,lairPicker,setLoadTarget,autoLoad,tapDoor,tapShed,tapEnt,tapNpc,openPal,openItems,chainOf,findCand,canvasTap,hits:()=>hits,SX,SY,startGame,vehPicker,carPicker,loadPicker,pickMenu,storeTrailer,hook,unhook,inGarage,extent,rootOf};
 })();
 </script>
 </body>
